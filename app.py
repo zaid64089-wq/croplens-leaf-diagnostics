@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+import textwrap
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
@@ -70,7 +71,7 @@ html, body, [data-testid="stAppViewContainer"] {
     min-width: 0;
 }
 .masthead {
-    background: #143d2b;
+    background: linear-gradient(135deg, #143d2b 0%, #1f5c41 100%);
     color: #fff;
     border-radius: 14px;
     padding: clamp(18px, 3.5vw, 32px);
@@ -147,52 +148,148 @@ def _pdf_escape(text: str) -> str:
     return ascii_text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
 
+def _wrap_pdf_lines(text: str, width: int = 78, indent: str = "") -> list[str]:
+    wrapped = textwrap.wrap(text, width=max(20, width - len(indent))) or [""]
+    return [f"{indent}{line}" for line in wrapped]
+
+
 def build_pdf_report(report: dict, guide) -> bytes:
-    best = report["predictions"][0]
-    status = "Uncertain (retake photo)" if report["low_confidence"] else best["condition"]
+    predictions = report.get("predictions") or []
+    best = predictions[0] if predictions else {"crop": "Unknown", "condition": "Unknown", "confidence": 0.0}
+    low_conf = bool(report.get("low_confidence", False))
+    verdict_label = "Uncertain - Retake Photo" if low_conf else f"{best['crop']} - {best['condition']}"
+    confidence_pct = float(best.get("confidence", 0.0)) * 100.0
 
-    lines = [
-        "CropLens - Leaf Diagnostic Report",
-        f"Generated (UTC): {report['time_utc']}",
-        f"Source file: {report['file']}",
-        f"Primary verdict: {best['crop']} - {status}",
-        f"Top confidence: {best['confidence']:.2%}",
-        "",
-        "Top Possibilities:",
+    # Build a clean, multi-section PDF with header bar, divider rules, and wrapped text.
+    ops: list[str] = []
+
+    # Top banner
+    ops.append("0.08 0.24 0.17 rg")
+    ops.append("40 712 532 54 re f")
+    ops.append("1 1 1 rg")
+    ops.append(f"BT /F2 17 Tf 56 741 Td ({_pdf_escape('CropLens - Leaf Diagnostic Report')}) Tj ET")
+    ops.append(f"BT /F1 10 Tf 56 723 Td ({_pdf_escape('Automated PlantVillage MobileNetV2 Screening Summary')}) Tj ET")
+
+    # Metadata block
+    y = 688
+    ops.append("0.95 0.97 0.96 rg")
+    ops.append(f"40 {y - 44} 532 56 re f")
+    ops.append("0.78 0.85 0.81 RG 0.8 w")
+    ops.append(f"40 {y - 44} 532 56 re S")
+
+    meta_rows = [
+        ("Generated (UTC):", str(report.get("time_utc", ""))),
+        ("Source file:", str(report.get("file", ""))),
+        ("Top confidence:", f"{confidence_pct:.2f}%"),
     ]
-    for idx, item in enumerate(report["predictions"], start=1):
-        lines.append(f"  {idx}. {item['crop']} | {item['condition']} | {item['confidence']:.2%}")
+    ops.append("0.10 0.14 0.12 rg")
+    row_y = y - 14
+    for label, val in meta_rows:
+        trimmed = val if len(val) <= 68 else "..." + val[-65:]
+        ops.append(f"BT /F2 9.5 Tf 54 {row_y} Td ({_pdf_escape(label)}) Tj ET")
+        ops.append(f"BT /F1 9.5 Tf 165 {row_y} Td ({_pdf_escape(trimmed)}) Tj ET")
+        row_y -= 16
 
-    if guide and not report["low_confidence"]:
+    # Verdict callout box
+    y = 620
+    if low_conf:
+        fill_rgb, border_rgb = "0.94 0.95 0.96 rg", "0.42 0.45 0.50 RG"
+    elif "healthy" in str(best.get("condition", "")).lower():
+        fill_rgb, border_rgb = "0.92 0.97 0.93 rg", "0.18 0.49 0.27 RG"
+    else:
+        fill_rgb, border_rgb = "1.00 0.96 0.87 rg", "0.72 0.47 0.12 RG"
+
+    ops.append(fill_rgb)
+    ops.append(f"40 {y - 42} 532 48 re f")
+    ops.append(border_rgb)
+    ops.append("1.4 w")
+    ops.append(f"40 {y - 42} 532 48 re S")
+    ops.append("0.09 0.14 0.11 rg")
+    ops.append(f"BT /F2 9 Tf 54 {y - 14} Td ({_pdf_escape('PRIMARY VERDICT')}) Tj ET")
+    wrapped_verdict = _wrap_pdf_lines(verdict_label, width=68)
+    ops.append(f"BT /F2 13 Tf 54 {y - 32} Td ({_pdf_escape(wrapped_verdict[0])}) Tj ET")
+
+    # Top possibilities table
+    y = 552
+    ops.append("0.08 0.24 0.17 rg")
+    ops.append(f"BT /F2 12 Tf 40 {y} Td ({_pdf_escape('Top Possibilities')}) Tj ET")
+    y -= 10
+    ops.append("0.78 0.85 0.81 RG 0.8 w")
+    ops.append(f"40 {y} 572 {y} m 572 {y} l S")
+    y -= 18
+
+    ops.append("0.35 0.40 0.37 rg")
+    ops.append(f"BT /F2 9.5 Tf 48 {y} Td ({_pdf_escape('#')}) Tj ET")
+    ops.append(f"BT /F2 9.5 Tf 74 {y} Td ({_pdf_escape('Crop')}) Tj ET")
+    ops.append(f"BT /F2 9.5 Tf 205 {y} Td ({_pdf_escape('Condition')}) Tj ET")
+    ops.append(f"BT /F2 9.5 Tf 490 {y} Td ({_pdf_escape('Confidence')}) Tj ET")
+    y -= 8
+    ops.append(f"40 {y} m 572 {y} l S")
+    y -= 16
+
+    for idx, item in enumerate(predictions, start=1):
+        if y < 180:
+            break
+        if idx % 2 == 1:
+            ops.append("0.98 0.99 0.98 rg")
+            ops.append(f"40 {y - 4} 532 18 re f")
+        pct = float(item.get("confidence", 0.0)) * 100.0
+        crop_txt = str(item.get("crop", ""))[:22]
+        cond_txt = str(item.get("condition", ""))[:44]
+        ops.append("0.10 0.14 0.12 rg")
+        ops.append(f"BT /F1 9.5 Tf 48 {y} Td ({_pdf_escape(str(idx))}) Tj ET")
+        ops.append(f"BT /F1 9.5 Tf 74 {y} Td ({_pdf_escape(crop_txt)}) Tj ET")
+        ops.append(f"BT /F1 9.5 Tf 205 {y} Td ({_pdf_escape(cond_txt)}) Tj ET")
+        ops.append(f"BT /F2 9.5 Tf 490 {y} Td ({_pdf_escape(f'{pct:.2f}%')}) Tj ET")
+        y -= 20
+
+    # Agronomic guidance section
+    y = max(y - 14, 240)
+    ops.append("0.08 0.24 0.17 rg")
+    ops.append(f"BT /F2 12 Tf 40 {y} Td ({_pdf_escape('Agronomic Guidance')}) Tj ET")
+    y -= 10
+    ops.append("0.78 0.85 0.81 RG 0.8 w")
+    ops.append(f"40 {y} m 572 {y} l S")
+    y -= 20
+
+    guidance_lines: list[tuple[str, str]] = []
+    if low_conf:
+        guidance_lines.append(("Status:", "Confidence is below 70%. Retake the photo in even daylight with one centered leaf."))
+    elif guide:
         cause, signs, action = guide
-        lines.extend([
-            "",
-            "Agronomic Guidance:",
-            f"  Cause: {cause}",
-            f"  What to look for: {signs}",
-            f"  Next step: {action}",
-            "  Note: Confirm with an agricultural extension officer before spraying.",
+        guidance_lines.extend([
+            ("Cause:", cause),
+            ("What to look for:", signs),
+            ("Next step:", action),
         ])
+    elif "healthy" in str(best.get("condition", "")).lower():
+        guidance_lines.append(("Status:", "No immediate treatment needed. Continue routine scouting."))
+    else:
+        guidance_lines.append(("Status:", "No specific management note is registered for this class yet."))
 
-    stream_parts = ["BT", "/F1 11 Tf", "50 755 Td", "16 TL"]
-    for i, line in enumerate(lines):
-        if i == 0:
-            stream_parts.append("/F1 16 Tf")
-            stream_parts.append(f"({_pdf_escape(line)}) Tj")
-            stream_parts.append("/F1 11 Tf")
-        else:
-            stream_parts.append(f"T* ({_pdf_escape(line)}) Tj")
-    stream_parts.append("ET")
-    stream_bytes = "\n".join(stream_parts).encode("latin-1")
+    guidance_lines.append(("Note:", "Confirm with an agricultural extension officer before spraying."))
+
+    for label, text in guidance_lines:
+        wrapped = _wrap_pdf_lines(text, width=74)
+        ops.append("0.10 0.14 0.12 rg")
+        ops.append(f"BT /F2 10 Tf 48 {y} Td ({_pdf_escape(label)}) Tj ET")
+        for line_idx, line in enumerate(wrapped):
+            line_y = y if line_idx == 0 else y - (line_idx * 14)
+            x_pos = 165 if line_idx == 0 else 64
+            ops.append(f"BT /F1 10 Tf {x_pos} {line_y} Td ({_pdf_escape(line)}) Tj ET")
+        y -= (len(wrapped) * 14) + 8
+
+    stream_bytes = "\n".join(ops).encode("latin-1")
 
     objs = [
         b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
         b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n",
-        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n",
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> /Contents 5 0 R >>\nendobj\n",
         b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
         f"5 0 obj\n<< /Length {len(stream_bytes)} >>\nstream\n".encode("ascii")
         + stream_bytes
         + b"\nendstream\nendobj\n",
+        b"6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
     ]
 
     pdf = bytearray(b"%PDF-1.4\n")
@@ -222,7 +319,11 @@ def load_artifacts():
         None,
     )
 
-    ckpt = torch.load(MODEL_PATH, map_location="cpu")
+    try:
+        ckpt = torch.load(MODEL_PATH, map_location="cpu", weights_only=False)
+    except TypeError:
+        ckpt = torch.load(MODEL_PATH, map_location="cpu")
+
     if isinstance(ckpt, dict):
         state = (
             ckpt.get("model_state")
@@ -237,12 +338,17 @@ def load_artifacts():
 
     if not classes:
         raise ValueError("No class list found in metrics.json or model.pt.")
+    if not isinstance(state, dict):
+        raise ValueError("Checkpoint weights are not in a valid state_dict mapping.")
 
-    state = {k.removeprefix("module.").removeprefix("model."): v for k, v in state.items()}
+    cleaned_state = {
+        k.removeprefix("module.").removeprefix("model."): v
+        for k, v in state.items()
+    }
 
     model = models.mobilenet_v2(weights=None)
     model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, len(classes))
-    model.load_state_dict(state)
+    model.load_state_dict(cleaned_state)
     model.eval()
     return model, [str(c) for c in classes], metrics
 
@@ -254,7 +360,7 @@ def predict(model, classes, img, top_k):
     results = []
     for p, i in zip(values.tolist(), indices.tolist()):
         crop, condition = parse_label(classes[i])
-        results.append({"crop": crop, "condition": condition, "confidence": p})
+        results.append({"crop": crop, "condition": condition, "confidence": float(p)})
     return results
 
 
@@ -309,15 +415,16 @@ with tab_diagnose:
         file = st.camera_input("Take a leaf photo")
 
     image = None
-    if file:
+    if file is not None:
         try:
-            image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
+            with Image.open(file) as raw_img:
+                image = ImageOps.exif_transpose(raw_img).convert("RGB")
         except OSError:
             st.error("This file could not be read. Upload a valid JPG or PNG.")
     else:
         st.info("Use one leaf, fill the frame, shoot in daylight against a plain background.")
 
-    if image:
+    if image is not None:
         results = predict(model, classes, image, top_k)
         best = results[0]
         healthy = "healthy" in best["condition"].lower()
@@ -352,38 +459,30 @@ with tab_diagnose:
 
             st.subheader("Possibilities")
             for r in results:
-                st.progress(r["confidence"], text=f"{r['crop']}, {r['condition']} ({r['confidence']:.1%})")
+                clamped_conf = min(max(float(r["confidence"]), 0.0), 1.0)
+                st.progress(clamped_conf, text=f"{r['crop']}, {r['condition']} ({clamped_conf:.1%})")
 
+            filename = getattr(file, "name", None) or "camera_leaf.jpg"
             report = {
                 "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "file": file.name,
+                "file": filename,
                 "low_confidence": unsure,
                 "predictions": results,
             }
             pdf_bytes = build_pdf_report(report, guide)
-            stem = Path(file.name).stem
+            stem = Path(filename).stem or "leaf_diagnosis"
 
-            dl_left, dl_right = st.columns(2)
-            with dl_left:
-                st.download_button(
-                    "Download PDF report",
-                    data=pdf_bytes,
-                    file_name=f"{stem}_report.pdf",
-                    mime="application/pdf",
-                    use_container_width=True,
-                )
-            with dl_right:
-                st.download_button(
-                    "Download JSON",
-                    data=json.dumps(report, indent=2),
-                    file_name=f"{stem}_report.json",
-                    mime="application/json",
-                    use_container_width=True,
-                )
+            st.download_button(
+                "Download PDF report",
+                data=pdf_bytes,
+                file_name=f"{stem}_report.pdf",
+                mime="application/pdf",
+                use_container_width=True,
+            )
 
-        history_key = getattr(file, "file_id", None) or f"{source}:{file.name}:{best['crop']}:{best['condition']}"
+        history_key = getattr(file, "file_id", None) or f"{source}:{filename}:{best['crop']}:{best['condition']}"
         st.session_state.history[history_key] = {
-            "File": safe_cell(file.name),
+            "File": safe_cell(filename),
             "Crop": best["crop"],
             "Result": "Uncertain" if unsure else best["condition"],
             "Confidence": f"{best['confidence']:.1%}",
@@ -391,7 +490,7 @@ with tab_diagnose:
 
 with tab_library:
     st.write("The model only recognises these crops and conditions. Other plants will get a wrong answer.")
-    library = {}
+    library: dict[str, list[str]] = {}
     for raw in classes:
         crop, condition = parse_label(raw)
         library.setdefault(crop, []).append(condition)
@@ -410,8 +509,9 @@ with tab_history:
         st.info("Diagnose a leaf and it will appear here.")
     else:
         st.dataframe(rows, use_container_width=True, hide_index=True)
+        fieldnames = ["File", "Crop", "Result", "Confidence"]
         buffer = io.StringIO()
-        writer = csv.DictWriter(buffer, fieldnames=rows[0].keys())
+        writer = csv.DictWriter(buffer, fieldnames=fieldnames, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(rows)
         st.download_button("Download history (CSV)", buffer.getvalue(), "croplens_history.csv", "text/csv")
