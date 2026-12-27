@@ -75,10 +75,15 @@ st.markdown("""
     --row-hi: #faebd2;
 }
 
-html, body, [data-testid="stAppViewContainer"] {
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+html, body, [data-testid="stAppViewContainer"], .main {
     background: var(--canvas) !important;
     color: var(--ink);
-    overflow-x: hidden;
+    overflow-x: hidden !important;
+    max-width: 100vw !important;
     -webkit-text-size-adjust: 100%;
 }
 
@@ -87,27 +92,28 @@ html, body, [data-testid="stAppViewContainer"] {
 }
 
 .block-container {
-    padding-top: 1rem !important;
-    padding-bottom: 2.5rem !important;
-    padding-left: clamp(0.75rem, 2.5vw, 1.5rem) !important;
-    padding-right: clamp(0.75rem, 2.5vw, 1.5rem) !important;
+    padding-top: clamp(0.75rem, 2vw, 1.25rem) !important;
+    padding-bottom: 2.25rem !important;
+    padding-left: clamp(0.65rem, 2.5vw, 1.5rem) !important;
+    padding-right: clamp(0.65rem, 2.5vw, 1.5rem) !important;
     max-width: 1240px !important;
+    width: 100% !important;
 }
 
 [data-testid="column"], [data-testid="stHorizontalBlock"] > div {
-    min-width: 0;
+    min-width: 0 !important;
 }
 
 .topbar {
     background: var(--bar);
     color: #ffffff;
-    padding: 14px 22px;
+    padding: 14px 20px;
     border-radius: 6px 6px 0 0;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    margin-bottom: 0;
+    width: 100%;
 }
 .topbar-brand {
     font-size: clamp(1.05rem, 2vw, 1.25rem);
@@ -144,6 +150,7 @@ html, body, [data-testid="stAppViewContainer"] {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.86rem;
+    table-layout: fixed;
 }
 .check-table td {
     padding: 8px 2px;
@@ -155,31 +162,41 @@ html, body, [data-testid="stAppViewContainer"] {
 .check-table td:last-child {
     text-align: right;
     color: var(--muted);
-    white-space: nowrap;
-    padding-left: 10px;
+    width: 42%;
+    padding-left: 8px;
 }
 
 .drop-placeholder {
     background: var(--drop);
-    min-height: 290px;
+    min-height: clamp(220px, 42vh, 380px);
+    width: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 28px;
+    padding: 24px;
     color: var(--muted);
-    font-size: 0.98rem;
+    font-size: clamp(0.95rem, 1.5vw, 1.05rem);
     border-radius: 4px;
-    margin-bottom: 16px;
+    margin-bottom: 12px;
+}
+
+[data-testid="stImage"] img {
+    max-height: clamp(220px, 45vh, 430px) !important;
+    width: 100% !important;
+    object-fit: contain !important;
+    background: var(--drop);
+    border-radius: 4px;
 }
 
 .verdict-title {
-    font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+    font-size: clamp(1.25rem, 2.3vw, 1.7rem);
     font-weight: 700;
     color: var(--rust);
     margin: 4px 0 10px 0;
     line-height: 1.2;
+    overflow-wrap: anywhere;
 }
 .verdict-title.ok { color: var(--accent); }
 .verdict-title.unsure { color: var(--muted); }
@@ -194,7 +211,8 @@ html, body, [data-testid="stAppViewContainer"] {
     font-size: 0.95rem;
     color: var(--ink);
     line-height: 1.5;
-    margin: 0 0 10px 0;
+    margin: 0 0 12px 0;
+    overflow-wrap: anywhere;
 }
 
 .conf-table {
@@ -202,21 +220,24 @@ html, body, [data-testid="stAppViewContainer"] {
     border-collapse: collapse;
     font-size: 0.92rem;
     margin-bottom: 12px;
+    table-layout: fixed;
 }
 .conf-table th {
     background: var(--bar);
     color: #ffffff;
     text-align: left;
-    padding: 10px 14px;
+    padding: 10px 12px;
     font-weight: 600;
 }
 .conf-table th:last-child, .conf-table td:last-child {
     text-align: right;
+    width: 28%;
 }
 .conf-table td {
-    padding: 10px 14px;
+    padding: 10px 12px;
     border-bottom: 1px solid #e5ece7;
     color: var(--ink);
+    overflow-wrap: anywhere;
 }
 .conf-table tr.top-row td {
     background: var(--row-hi);
@@ -232,6 +253,7 @@ html, body, [data-testid="stAppViewContainer"] {
     border: none !important;
     border-radius: 4px !important;
     padding: 10px 14px !important;
+    width: 100% !important;
 }
 [data-testid="stFileUploaderDropzone"] * {
     color: #ffffff !important;
@@ -258,18 +280,20 @@ html, body, [data-testid="stAppViewContainer"] {
     border: none !important;
     border-radius: 4px !important;
     font-weight: 600 !important;
+    width: 100% !important;
 }
 .stDownloadButton > button:hover, .stButton > button:hover {
     background: var(--accent-hover) !important;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 860px) {
     .topbar {
         flex-wrap: wrap;
-        padding: 12px 16px;
+        padding: 12px 14px;
     }
-    .drop-placeholder {
-        min-height: 200px;
+    .topbar-meta {
+        white-space: normal;
+        font-size: 0.8rem;
     }
     [data-testid="stHorizontalBlock"] {
         flex-direction: column !important;
@@ -278,9 +302,6 @@ html, body, [data-testid="stAppViewContainer"] {
     [data-testid="stHorizontalBlock"] > div {
         width: 100% !important;
         flex: 1 1 100% !important;
-    }
-    .stDownloadButton > button, .stButton > button {
-        width: 100%;
     }
 }
 </style>
@@ -549,7 +570,7 @@ except Exception as exc:
 acc_label = get_accuracy(metrics)
 
 # Top bar (matches CropLens | Help)
-bar_left, bar_right = st.columns([8, 1.2], gap="small")
+bar_left, bar_right = st.columns([8, 1.3], gap="small")
 with bar_left:
     st.markdown(
         '<div class="topbar"><span class="topbar-brand">CropLens</span>'
@@ -559,7 +580,7 @@ with bar_left:
 with bar_right:
     with st.popover("Help", use_container_width=True):
         st.markdown("**How to use CropLens**")
-        st.write("Upload or snap one leaf in daylight against a plain background.")
+        st.write("Upload one leaf in daylight against a plain background.")
         st.caption(f"Model: MobileNetV2 ({len(classes)} classes, {acc_label} test accuracy).")
         library: dict[str, list[str]] = {}
         for raw in classes:
@@ -573,11 +594,7 @@ rail, main = st.columns([1, 2.55], gap="small")
 
 with rail:
     st.markdown('<div class="rail-heading">Add a leaf photo</div>', unsafe_allow_html=True)
-    source = st.radio("Source", ["Upload", "Camera"], horizontal=True, label_visibility="collapsed")
-    if source == "Upload":
-        file = st.file_uploader("Choose file", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
-    else:
-        file = st.camera_input("Take a leaf photo", label_visibility="collapsed")
+    file = st.file_uploader("Choose file", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
 
     st.markdown(
         '<div class="rail-note">One leaf, in daylight, filling most of the picture. JPG or PNG.</div>',
@@ -608,9 +625,10 @@ with main:
     image = None
     if file is not None:
         try:
-            with Image.open(file) as raw_img:
+            raw_bytes = file.getvalue()
+            with Image.open(io.BytesIO(raw_bytes)) as raw_img:
                 image = ImageOps.exif_transpose(raw_img).convert("RGB")
-        except OSError:
+        except Exception:
             st.error("This file could not be read. Upload a valid JPG or PNG.")
 
     if image is None:
@@ -646,7 +664,7 @@ with main:
             st.markdown('<div class="todo-label">What to do</div>', unsafe_allow_html=True)
             st.markdown(f'<div class="todo-text">{escape(action_text)}</div>', unsafe_allow_html=True)
 
-            filename = getattr(file, "name", None) or "camera_leaf.jpg"
+            filename = getattr(file, "name", None) or "leaf_photo.jpg"
             report = {
                 "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                 "file": filename,
@@ -681,7 +699,7 @@ with main:
                 unsafe_allow_html=True,
             )
 
-        history_key = getattr(file, "file_id", None) or f"{source}:{filename}:{best['crop']}:{best['condition']}"
+        history_key = getattr(file, "file_id", None) or f"{filename}:{best['crop']}:{best['condition']}"
         st.session_state.history[history_key] = {
             "File": safe_cell(filename),
             "Crop": best["crop"],
