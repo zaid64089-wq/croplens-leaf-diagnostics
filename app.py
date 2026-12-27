@@ -16,7 +16,7 @@ st.set_page_config(
     page_title="CropLens · Crop Disease Prediction",
     page_icon="🌿",
     layout="wide",
-    initial_sidebar_state="auto",
+    initial_sidebar_state="collapsed",
 )
 
 MODEL_PATH = Path("artifacts/model.pt")
@@ -55,63 +55,178 @@ GUIDE = {
 
 st.markdown("""
 <style>
+:root {
+    --paper: #faf8f5;
+    --surface: #ffffff;
+    --ink: #1b241e;
+    --muted: #5c6960;
+    --line: #dfe5df;
+    --forest: #1f4d36;
+    --forest-soft: #eef4f0;
+    --amber-bg: #fcf6ea;
+    --amber-line: #b97a19;
+    --ok-bg: #eff7f1;
+    --ok-line: #276f45;
+    --unsure-bg: #f3f4f3;
+    --unsure-line: #768079;
+}
+
 html, body, [data-testid="stAppViewContainer"] {
+    background-color: var(--paper) !important;
+    color: var(--ink);
     overflow-x: hidden;
     -webkit-text-size-adjust: 100%;
 }
+
+[data-testid="stHeader"] {
+    background: rgba(250, 248, 245, 0.85) !important;
+    backdrop-filter: blur(8px);
+}
+
 .block-container {
-    padding-top: clamp(2.2rem, 5vw, 4rem);
-    padding-bottom: 2.5rem;
-    padding-left: clamp(0.9rem, 3vw, 2.5rem);
-    padding-right: clamp(0.9rem, 3vw, 2.5rem);
-    max-width: 1120px;
+    padding-top: clamp(2.4rem, 5vw, 3.6rem);
+    padding-bottom: 3rem;
+    padding-left: clamp(1rem, 3.5vw, 2.5rem);
+    padding-right: clamp(1rem, 3.5vw, 2.5rem);
+    max-width: 1040px;
     width: 100%;
 }
+
 [data-testid="column"], [data-testid="stHorizontalBlock"] > div {
     min-width: 0;
 }
-.masthead {
-    background: linear-gradient(135deg, #143d2b 0%, #1f5c41 100%);
-    color: #fff;
-    border-radius: 14px;
-    padding: clamp(18px, 3.5vw, 32px);
-    margin-bottom: 14px;
+
+.editorial-head {
+    border-bottom: 1px solid var(--line);
+    padding: 0 0 20px 0;
+    margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 12px 24px;
 }
-.masthead h1 {
-    color: #fff;
-    font-size: clamp(1.35rem, 3vw, 2rem);
-    line-height: 1.2;
+.editorial-kicker {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.11em;
+    text-transform: uppercase;
+    color: var(--forest);
+    margin: 0 0 6px 0;
+}
+.editorial-title {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(1.9rem, 3.6vw, 2.55rem);
+    font-weight: 600;
+    line-height: 1.1;
+    color: var(--ink);
     margin: 0;
-    padding: 0;
-    overflow-wrap: anywhere;
+    letter-spacing: -0.02em;
 }
-.masthead p {
-    color: #d5e8da;
-    font-size: clamp(0.9rem, 1.6vw, 1.05rem);
-    margin: 8px 0 0;
+.editorial-sub {
+    color: var(--muted);
+    font-size: clamp(0.95rem, 1.4vw, 1.02rem);
+    margin: 8px 0 0 0;
+    max-width: 56ch;
 }
+.editorial-meta {
+    font-size: 0.82rem;
+    color: var(--muted);
+    border-left: 2px solid var(--line);
+    padding-left: 12px;
+    line-height: 1.5;
+}
+
+.stTabs [data-baseweb="tab-list"] {
+    gap: 24px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 18px;
+}
+.stTabs [data-baseweb="tab"] {
+    background: transparent !important;
+    border: none !important;
+    padding: 10px 2px !important;
+    color: var(--muted) !important;
+    font-weight: 500;
+}
+.stTabs [aria-selected="true"] {
+    color: var(--forest) !important;
+    border-bottom: 2px solid var(--forest) !important;
+}
+
+[data-testid="stFileUploaderDropzone"] {
+    background: var(--surface) !important;
+    border: 1px dashed #b6c4ba !important;
+    border-radius: 12px !important;
+    padding: 18px 20px !important;
+}
+[data-testid="stFileUploaderDropzone"]:hover {
+    border-color: var(--forest) !important;
+    background: var(--forest-soft) !important;
+}
+
 .verdict {
     border-radius: 12px;
-    padding: clamp(14px, 2.5vw, 22px);
-    border: 2px solid;
-    margin-bottom: 12px;
-    color: #17231c;
+    padding: clamp(16px, 2.5vw, 22px);
+    border: 1px solid var(--line);
+    border-left-width: 4px;
+    margin-bottom: 14px;
+    color: var(--ink);
     overflow-wrap: anywhere;
 }
-.verdict.ok { background: #eaf6ec; border-color: #2e7d46; }
-.verdict.sick { background: #fff4df; border-color: #b7791f; }
-.verdict.unsure { background: #f0f1f2; border-color: #6b7280; }
-.verdict h2 {
-    color: #17231c;
-    font-size: clamp(1.15rem, 2.4vw, 1.6rem);
-    line-height: 1.25;
-    margin: 0 0 6px;
-    padding: 0;
+.verdict.ok { background: var(--ok-bg); border-color: #c7e0d0; border-left-color: var(--ok-line); }
+.verdict.sick { background: var(--amber-bg); border-color: #ecd7b2; border-left-color: var(--amber-line); }
+.verdict.unsure { background: var(--unsure-bg); border-color: #d6dbd7; border-left-color: var(--unsure-line); }
+.verdict-eyebrow {
+    font-size: 0.74rem;
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    font-weight: 600;
+    color: var(--muted);
+    margin-bottom: 4px;
 }
+.verdict h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    color: var(--ink);
+    font-size: clamp(1.25rem, 2.2vw, 1.65rem);
+    line-height: 1.2;
+    margin: 0 0 6px 0;
+    padding: 0;
+    font-weight: 600;
+}
+
+.guide-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    margin: 12px 0 18px 0;
+}
+
+.stDownloadButton > button, .stButton > button {
+    border-radius: 10px !important;
+    border: 1px solid var(--forest) !important;
+    background: var(--forest) !important;
+    color: #ffffff !important;
+    font-weight: 500 !important;
+    padding: 0.55rem 1rem !important;
+}
+.stDownloadButton > button:hover, .stButton > button:hover {
+    background: #173b29 !important;
+    border-color: #173b29 !important;
+}
+
 @media (max-width: 768px) {
+    .editorial-meta {
+        border-left: none;
+        border-top: 1px solid var(--line);
+        padding-left: 0;
+        padding-top: 10px;
+        width: 100%;
+    }
     [data-testid="stHorizontalBlock"] {
         flex-direction: column !important;
-        gap: 0.75rem !important;
+        gap: 0.85rem !important;
     }
     [data-testid="stHorizontalBlock"] > div {
         width: 100% !important;
@@ -160,21 +275,18 @@ def build_pdf_report(report: dict, guide) -> bytes:
     verdict_label = "Uncertain - Retake Photo" if low_conf else f"{best['crop']} - {best['condition']}"
     confidence_pct = float(best.get("confidence", 0.0)) * 100.0
 
-    # Build a clean, multi-section PDF with header bar, divider rules, and wrapped text.
     ops: list[str] = []
 
-    # Top banner
-    ops.append("0.08 0.24 0.17 rg")
+    ops.append("0.12 0.30 0.21 rg")
     ops.append("40 712 532 54 re f")
     ops.append("1 1 1 rg")
     ops.append(f"BT /F2 17 Tf 56 741 Td ({_pdf_escape('CropLens - Leaf Diagnostic Report')}) Tj ET")
-    ops.append(f"BT /F1 10 Tf 56 723 Td ({_pdf_escape('Automated PlantVillage MobileNetV2 Screening Summary')}) Tj ET")
+    ops.append(f"BT /F1 10 Tf 56 723 Td ({_pdf_escape('PlantVillage MobileNetV2 Screening Summary')}) Tj ET")
 
-    # Metadata block
     y = 688
-    ops.append("0.95 0.97 0.96 rg")
+    ops.append("0.97 0.97 0.96 rg")
     ops.append(f"40 {y - 44} 532 56 re f")
-    ops.append("0.78 0.85 0.81 RG 0.8 w")
+    ops.append("0.82 0.85 0.83 RG 0.8 w")
     ops.append(f"40 {y - 44} 532 56 re S")
 
     meta_rows = [
@@ -182,7 +294,7 @@ def build_pdf_report(report: dict, guide) -> bytes:
         ("Source file:", str(report.get("file", ""))),
         ("Top confidence:", f"{confidence_pct:.2f}%"),
     ]
-    ops.append("0.10 0.14 0.12 rg")
+    ops.append("0.11 0.14 0.12 rg")
     row_y = y - 14
     for label, val in meta_rows:
         trimmed = val if len(val) <= 68 else "..." + val[-65:]
@@ -190,35 +302,33 @@ def build_pdf_report(report: dict, guide) -> bytes:
         ops.append(f"BT /F1 9.5 Tf 165 {row_y} Td ({_pdf_escape(trimmed)}) Tj ET")
         row_y -= 16
 
-    # Verdict callout box
     y = 620
     if low_conf:
-        fill_rgb, border_rgb = "0.94 0.95 0.96 rg", "0.42 0.45 0.50 RG"
+        fill_rgb, border_rgb = "0.95 0.96 0.95 rg", "0.46 0.50 0.47 RG"
     elif "healthy" in str(best.get("condition", "")).lower():
-        fill_rgb, border_rgb = "0.92 0.97 0.93 rg", "0.18 0.49 0.27 RG"
+        fill_rgb, border_rgb = "0.94 0.97 0.95 rg", "0.15 0.44 0.27 RG"
     else:
-        fill_rgb, border_rgb = "1.00 0.96 0.87 rg", "0.72 0.47 0.12 RG"
+        fill_rgb, border_rgb = "0.99 0.96 0.92 rg", "0.72 0.48 0.10 RG"
 
     ops.append(fill_rgb)
     ops.append(f"40 {y - 42} 532 48 re f")
     ops.append(border_rgb)
     ops.append("1.4 w")
     ops.append(f"40 {y - 42} 532 48 re S")
-    ops.append("0.09 0.14 0.11 rg")
+    ops.append("0.11 0.14 0.12 rg")
     ops.append(f"BT /F2 9 Tf 54 {y - 14} Td ({_pdf_escape('PRIMARY VERDICT')}) Tj ET")
     wrapped_verdict = _wrap_pdf_lines(verdict_label, width=68)
     ops.append(f"BT /F2 13 Tf 54 {y - 32} Td ({_pdf_escape(wrapped_verdict[0])}) Tj ET")
 
-    # Top possibilities table
     y = 552
-    ops.append("0.08 0.24 0.17 rg")
+    ops.append("0.12 0.30 0.21 rg")
     ops.append(f"BT /F2 12 Tf 40 {y} Td ({_pdf_escape('Top Possibilities')}) Tj ET")
     y -= 10
-    ops.append("0.78 0.85 0.81 RG 0.8 w")
+    ops.append("0.82 0.85 0.83 RG 0.8 w")
     ops.append(f"40 {y} 572 {y} m 572 {y} l S")
     y -= 18
 
-    ops.append("0.35 0.40 0.37 rg")
+    ops.append("0.36 0.41 0.38 rg")
     ops.append(f"BT /F2 9.5 Tf 48 {y} Td ({_pdf_escape('#')}) Tj ET")
     ops.append(f"BT /F2 9.5 Tf 74 {y} Td ({_pdf_escape('Crop')}) Tj ET")
     ops.append(f"BT /F2 9.5 Tf 205 {y} Td ({_pdf_escape('Condition')}) Tj ET")
@@ -231,25 +341,24 @@ def build_pdf_report(report: dict, guide) -> bytes:
         if y < 180:
             break
         if idx % 2 == 1:
-            ops.append("0.98 0.99 0.98 rg")
+            ops.append("0.98 0.98 0.97 rg")
             ops.append(f"40 {y - 4} 532 18 re f")
         pct = float(item.get("confidence", 0.0)) * 100.0
         crop_txt = str(item.get("crop", ""))[:22]
         cond_txt = str(item.get("condition", ""))[:44]
-        ops.append("0.10 0.14 0.12 rg")
+        ops.append("0.11 0.14 0.12 rg")
         ops.append(f"BT /F1 9.5 Tf 48 {y} Td ({_pdf_escape(str(idx))}) Tj ET")
         ops.append(f"BT /F1 9.5 Tf 74 {y} Td ({_pdf_escape(crop_txt)}) Tj ET")
         ops.append(f"BT /F1 9.5 Tf 205 {y} Td ({_pdf_escape(cond_txt)}) Tj ET")
         ops.append(f"BT /F2 9.5 Tf 490 {y} Td ({_pdf_escape(f'{pct:.2f}%')}) Tj ET")
         y -= 20
 
-    # Agronomic guidance section
     y = max(y - 14, 240)
-    ops.append("0.08 0.24 0.17 rg")
+    ops.append("0.12 0.30 0.21 rg")
     ops.append(f"BT /F2 12 Tf 40 {y} Td ({_pdf_escape('Agronomic Guidance')}) Tj ET")
     y -= 10
-    ops.append("0.78 0.85 0.81 RG 0.8 w")
-    ops.append(f"40 {y} m 572 {y} l S")
+    ops.append("0.82 0.85 0.83 RG 0.8 w")
+    ops.append(f"40 {y} 572 {y} l S")
     y -= 20
 
     guidance_lines: list[tuple[str, str]] = []
@@ -271,7 +380,7 @@ def build_pdf_report(report: dict, guide) -> bytes:
 
     for label, text in guidance_lines:
         wrapped = _wrap_pdf_lines(text, width=74)
-        ops.append("0.10 0.14 0.12 rg")
+        ops.append("0.11 0.14 0.12 rg")
         ops.append(f"BT /F2 10 Tf 48 {y} Td ({_pdf_escape(label)}) Tj ET")
         for line_idx, line in enumerate(wrapped):
             line_y = y if line_idx == 0 else y - (line_idx * 14)
@@ -386,33 +495,58 @@ def safe_cell(value: str) -> str:
 
 st.session_state.setdefault("history", {})
 
-st.markdown(
-    '<div class="masthead"><h1>🌿 CropLens</h1>'
-    "<p>Photograph a leaf, get a likely diagnosis and your next steps.</p></div>",
-    unsafe_allow_html=True,
-)
-
 try:
     model, classes, metrics = load_artifacts()
 except Exception as exc:
+    st.markdown(
+        '<div class="editorial-head"><div>'
+        '<p class="editorial-kicker">Field Screening</p>'
+        '<h1 class="editorial-title">CropLens</h1>'
+        '</div></div>',
+        unsafe_allow_html=True,
+    )
     st.error(f"The model could not be loaded. Check the files in artifacts/. Details: {exc}")
     st.stop()
 
+acc_label = get_accuracy(metrics)
+
 with st.sidebar:
-    st.header("About the model")
+    st.markdown("### Model notes")
     st.metric("Classes", len(classes))
-    st.metric("Reported test accuracy", get_accuracy(metrics))
-    st.caption("MobileNetV2, trained on PlantVillage. Accuracy on real field photos is usually lower.")
+    st.metric("Test accuracy", acc_label)
+    st.caption("MobileNetV2 trained on PlantVillage. Real-world field accuracy is lower.")
     top_k = st.slider("Possibilities to show", 3, 8, 5)
+else:
+    top_k = 5
+
+st.markdown(
+    f'<div class="editorial-head">'
+    f'<div>'
+    f'<p class="editorial-kicker">Field Screening · {len(classes)} Classes</p>'
+    f'<h1 class="editorial-title">CropLens</h1>'
+    f'<p class="editorial-sub">Photograph a single leaf in daylight for a likely diagnosis and next steps.</p>'
+    f'</div>'
+    f'<div class="editorial-meta">'
+    f'Model: <strong>MobileNetV2</strong><br>'
+    f'Benchmark: <strong>{escape(acc_label)}</strong>'
+    f'</div>'
+    f'</div>',
+    unsafe_allow_html=True,
+)
 
 tab_diagnose, tab_library, tab_history = st.tabs(["Diagnose", "Crop library", "History"])
 
 with tab_diagnose:
-    source = st.radio("Photo source", ["Upload", "Camera"], horizontal=True)
+    ctrl_left, ctrl_right = st.columns([1.4, 1], gap="medium")
+    with ctrl_left:
+        source = st.radio("Photo source", ["Upload", "Camera"], horizontal=True)
+    with ctrl_right:
+        top_k = st.select_slider("Top possibilities", options=[3, 5, 8], value=top_k)
+
     if source == "Upload":
-        file = st.file_uploader("Leaf photo", type=["jpg", "jpeg", "png"])
+        file = st.file_uploader("Leaf photo", type=["jpg", "jpeg", "png"], label_visibility="collapsed")
     else:
-        file = st.camera_input("Take a leaf photo")
+        file = st.camera_input("Take a leaf photo", label_visibility="collapsed")
 
     image = None
     if file is not None:
@@ -422,7 +556,7 @@ with tab_diagnose:
         except OSError:
             st.error("This file could not be read. Upload a valid JPG or PNG.")
     else:
-        st.info("Use one leaf, fill the frame, shoot in daylight against a plain background.")
+        st.caption("Tip: fill the frame with one leaf against a plain background. Open the top-left drawer for model notes.")
 
     if image is not None:
         results = predict(model, classes, image, top_k)
@@ -438,29 +572,38 @@ with tab_diagnose:
 
         with right:
             if unsure:
-                css, title = "unsure", "Not sure. Please retake the photo"
+                css, eyebrow, title = "unsure", "Low confidence", "Not sure — retake photo"
             elif healthy:
-                css, title = "ok", f"{best['crop']}: looks healthy"
+                css, eyebrow, title = "ok", "Healthy reading", f"{best['crop']} · Healthy"
             else:
-                css, title = "sick", f"{best['crop']}: {best['condition']}"
+                css, eyebrow, title = "sick", "Likely issue", f"{best['crop']} · {best['condition']}"
             st.markdown(
-                f'<div class="verdict {css}"><h2>{escape(title)}</h2>'
-                f"Model confidence: <b>{best['confidence']:.1%}</b></div>",
+                f'<div class="verdict {css}">'
+                f'<div class="verdict-eyebrow">{escape(eyebrow)}</div>'
+                f'<h2>{escape(title)}</h2>'
+                f'Confidence: <strong>{best["confidence"]:.1%}</strong></div>',
                 unsafe_allow_html=True,
             )
 
             guide = get_guide(best["condition"])
             if guide and not unsure:
                 cause, signs, action = guide
-                st.markdown(f"**Cause:** {cause}\n\n**Check for:** {signs}\n\n**Next step:** {action}")
+                st.markdown(
+                    f'<div class="guide-box">'
+                    f'<strong>Cause:</strong> {escape(cause)}<br>'
+                    f'<strong>What to look for:</strong> {escape(signs)}<br>'
+                    f'<strong>Next step:</strong> {escape(action)}'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
                 st.caption("Confirm with an agricultural extension officer before spraying or destroying a crop.")
             elif healthy and not unsure:
-                st.markdown("No action needed. Keep checking your plants regularly.")
+                st.markdown('<div class="guide-box">No action needed. Keep checking foliage on your normal schedule.</div>', unsafe_allow_html=True)
 
-            st.subheader("Possibilities")
+            st.markdown("**Top possibilities**")
             for r in results:
                 clamped_conf = min(max(float(r["confidence"]), 0.0), 1.0)
-                st.progress(clamped_conf, text=f"{r['crop']}, {r['condition']} ({clamped_conf:.1%})")
+                st.progress(clamped_conf, text=f"{r['crop']} — {r['condition']} ({clamped_conf:.1%})")
 
             filename = getattr(file, "name", None) or "camera_leaf.jpg"
             report = {
@@ -489,7 +632,7 @@ with tab_diagnose:
         }
 
 with tab_library:
-    st.write("The model only recognises these crops and conditions. Other plants will get a wrong answer.")
+    st.caption("Predictions are limited to these crops and conditions.")
     library: dict[str, list[str]] = {}
     for raw in classes:
         crop, condition = parse_label(raw)
@@ -506,7 +649,7 @@ with tab_library:
 with tab_history:
     rows = list(st.session_state.history.values())[::-1]
     if not rows:
-        st.info("Diagnose a leaf and it will appear here.")
+        st.caption("No scans in this session yet.")
     else:
         st.dataframe(rows, use_container_width=True, hide_index=True)
         fieldnames = ["File", "Crop", "Result", "Confidence"]
