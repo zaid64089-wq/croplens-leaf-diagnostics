@@ -510,14 +510,13 @@ except Exception as exc:
 
 acc_label = get_accuracy(metrics)
 
+top_k = 5
 with st.sidebar:
     st.markdown("### Model notes")
     st.metric("Classes", len(classes))
     st.metric("Test accuracy", acc_label)
     st.caption("MobileNetV2 trained on PlantVillage. Real-world field accuracy is lower.")
     top_k = st.slider("Possibilities to show", 3, 8, 5)
-else:
-    top_k = 5
 
 st.markdown(
     f'<div class="editorial-head">'
