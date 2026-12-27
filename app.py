@@ -89,7 +89,10 @@ def load_artifacts():
         raise ValueError("metrics.json has no class list (classes, class_names or labels).")
 
     ckpt = torch.load(MODEL_PATH, map_location="cpu")
-    state = ckpt.get("state_dict") or ckpt.get("model_state_dict") or ckpt
+    if isinstance(ckpt, dict):
+        state = ckpt.get("state_dict") or ckpt.get("model_state_dict") or ckpt
+    else:
+        state = ckpt
     state = {k.removeprefix("module.").removeprefix("model."): v for k, v in state.items()}
 
     model = models.mobilenet_v2(weights=None)
@@ -177,7 +180,7 @@ with tab_diagnose:
         left, right = st.columns([1, 1.2], gap="large")
 
         with left:
-            st.image(image, width="stretch")
+            st.image(image, use_container_width=True)
             for note in photo_warnings(image):
                 st.warning(note)
 
@@ -215,7 +218,8 @@ with tab_diagnose:
             st.download_button("Download report", json.dumps(report, indent=2),
                                f"{Path(file.name).stem}_report.json", "application/json")
 
-        st.session_state.history[file.file_id] = {
+        history_key = getattr(file, "file_id", None) or f"{source}:{file.name}:{best['crop']}:{best['condition']}"
+        st.session_state.history[history_key] = {
             "File": safe_cell(file.name),
             "Crop": best["crop"],
             "Result": "Uncertain" if unsure else best["condition"],
@@ -242,7 +246,7 @@ with tab_history:
     if not rows:
         st.info("Diagnose a leaf and it will appear here.")
     else:
-        st.dataframe(rows, width="stretch", hide_index=True)
+        st.dataframe(rows, use_container_width=True, hide_index=True)
         buffer = io.StringIO()
         writer = csv.DictWriter(buffer, fieldnames=rows[0].keys())
         writer.writeheader()
