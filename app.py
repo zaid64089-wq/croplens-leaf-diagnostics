@@ -85,14 +85,23 @@ def load_artifacts():
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
     classes = next((metrics[k] for k in ("classes", "class_names", "labels")
                     if isinstance(metrics.get(k), list) and metrics[k]), None)
-    if not classes:
-        raise ValueError("metrics.json has no class list (classes, class_names or labels).")
 
     ckpt = torch.load(MODEL_PATH, map_location="cpu")
     if isinstance(ckpt, dict):
-        state = ckpt.get("state_dict") or ckpt.get("model_state_dict") or ckpt
+        state = (
+            ckpt.get("model_state")
+            or ckpt.get("state_dict")
+            or ckpt.get("model_state_dict")
+            or ckpt
+        )
+        if not classes and isinstance(ckpt.get("classes"), list) and ckpt["classes"]:
+            classes = ckpt["classes"]
     else:
         state = ckpt
+
+    if not classes:
+        raise ValueError("No class list found in metrics.json or model.pt.")
+
     state = {k.removeprefix("module.").removeprefix("model."): v for k, v in state.items()}
 
     model = models.mobilenet_v2(weights=None)
