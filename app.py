@@ -1,260 +1,253 @@
+import csv
+import io
 import json
-from datetime import datetime
+from datetime import datetime, timezone
+from html import escape
 from pathlib import Path
 
 import streamlit as st
 import torch
 import torch.nn as nn
-from PIL import Image
+from PIL import Image, ImageFilter, ImageOps, ImageStat
 from torchvision import models, transforms
 
-st.set_page_config(
-    page_title="CropLens · Leaf Diagnostics",
-    page_icon="🌿",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+st.set_page_config(page_title="CropLens · Crop Disease Prediction", page_icon="🌿", layout="wide")
 
 MODEL_PATH = Path("artifacts/model.pt")
 METRICS_PATH = Path("artifacts/metrics.json")
-
-MEAN = [0.485, 0.456, 0.406]
-STD = [0.229, 0.224, 0.225]
+LOW_CONFIDENCE = 0.70
 
 TF = transforms.Compose([
     transforms.Resize((224, 224)),
     transforms.ToTensor(),
-    transforms.Normalize(MEAN, STD),
+    transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
 ])
 
-st.markdown(
-    """
-    <style>
-        .block-container { padding-top: 1.6rem; padding-bottom: 2.5rem; max-width: 1160px; }
-        .hero-card {
-            background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 65%);
-            border: 1px solid #dcfce7;
-            border-radius: 16px;
-            padding: 20px 24px;
-            margin-bottom: 18px;
-        }
-        .hero-title { font-size: 1.65rem; font-weight: 700; color: #0f172a; margin: 0; }
-        .hero-sub { color: #475569; margin: 6px 0 0 0; font-size: 0.95rem; }
-        .result-card {
-            background: #ffffff;
-            border: 1px solid #e2e8f0;
-            border-left: 5px solid #16a34a;
-            border-radius: 14px;
-            padding: 18px 20px;
-            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
-        }
-        .result-card.alert { border-left-color: #d97706; }
-        .pill {
-            display: inline-block;
-            padding: 3px 10px;
-            border-radius: 999px;
-            font-size: 0.78rem;
-            font-weight: 600;
-            background: #dcfce7;
-            color: #166534;
-            margin-bottom: 8px;
-        }
-        .pill.alert { background: #fef3c7; color: #92400e; }
-        .crop-name { font-size: 0.9rem; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-        .cond-name { font-size: 1.45rem; font-weight: 700; color: #0f172a; margin: 2px 0 6px 0; }
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+# keyword in class name -> (cause, what to look for, what to do). Order matters.
+GUIDE = {
+    "cedar apple rust": ("Fungus", "Orange-yellow leaf spots.", "Remove nearby juniper/cedar galls where practical; use resistant varieties."),
+    "common rust": ("Fungus", "Small reddish-brown pustules on both leaf sides.", "Plant resistant hybrids and scout early."),
+    "northern leaf blight": ("Fungus", "Long cigar-shaped grey-tan lesions.", "Rotate crops, manage residue, use resistant hybrids."),
+    "gray leaf spot": ("Fungus", "Narrow rectangular lesions between veins.", "Rotate crops and improve airflow and residue management."),
+    "black rot": ("Fungus", "Dark-edged spots; fruit may rot and shrivel.", "Prune infected wood and remove mummified fruit."),
+    "scab": ("Fungus", "Olive to black velvety spots.", "Clear fallen leaves and prune for airflow."),
+    "esca": ("Fungal trunk disease", "Striped discoloration between veins.", "Mark affected vines, prune in dry weather, remove dead wood."),
+    "isariopsis": ("Fungus", "Irregular brown blotches.", "Remove infected leaves and keep the canopy open."),
+    "haunglongbing": ("Bacterium spread by psyllids", "Blotchy, uneven yellowing.", "Get it confirmed by plant health authorities; control psyllids."),
+    "bacterial spot": ("Bacterium", "Small dark water-soaked spots.", "Use clean seed, avoid overhead watering and handling wet plants."),
+    "early blight": ("Fungus", "Brown spots with target-like rings, older leaves first.", "Remove affected leaves, mulch, rotate crops."),
+    "late blight": ("Water mould", "Large dark wet-looking patches that spread fast.", "Act urgently: isolate or destroy infected plants and contact an expert."),
+    "leaf mold": ("Fungus", "Yellow patches above, olive mould below.", "Lower humidity and space plants well."),
+    "septoria": ("Fungus", "Many small spots with grey centres.", "Remove lower infected leaves and water at soil level."),
+    "spider mites": ("Mite pest", "Fine speckling and webbing.", "Check leaf undersides; rinse off mites and protect natural predators."),
+    "target spot": ("Fungus", "Brown lesions with concentric rings.", "Improve airflow and remove crop debris."),
+    "curl": ("Virus spread by whiteflies", "Upward curling, yellow leaf edges.", "Control whiteflies and remove infected plants."),
+    "mosaic": ("Virus", "Mottled light and dark green leaves.", "Remove infected plants and disinfect hands and tools."),
+    "powdery mildew": ("Fungus", "White powdery coating.", "Increase sunlight and airflow; avoid excess nitrogen."),
+    "leaf scorch": ("Fungus", "Purple-brown spots that merge and dry leaves.", "Remove old leaves and avoid wetting foliage."),
+}
+
+st.markdown("""
+<style>
+.block-container {padding-top: 4rem; max-width: 1120px;}
+.masthead {background:#143d2b; color:#fff; border-radius:14px; padding:28px 32px; margin-bottom:12px;}
+.masthead h1 {color:#fff; font-size:2rem; margin:0; padding:0;}
+.masthead p {color:#d5e8da; margin:8px 0 0;}
+.verdict {border-radius:12px; padding:20px 22px; border:2px solid; margin-bottom:12px; color:#17231c;}
+.verdict.ok {background:#eaf6ec; border-color:#2e7d46;}
+.verdict.sick {background:#fff4df; border-color:#b7791f;}
+.verdict.unsure {background:#f0f1f2; border-color:#6b7280;}
+.verdict h2 {color:#17231c; font-size:1.6rem; margin:0; padding:0;}
+</style>
+""", unsafe_allow_html=True)
 
 
-def parse_label(raw_label: str) -> tuple[str, str]:
-    if "___" in raw_label:
-        crop, condition = raw_label.split("___", 1)
-    else:
-        crop, condition = "Crop", raw_label
-    return crop.replace("_", " ").strip(), condition.replace("_", " ").strip()
+def parse_label(raw: str) -> tuple[str, str]:
+    crop, condition = raw.split("___", 1) if "___" in raw else ("Crop", raw)
+    clean = lambda s: " ".join(s.replace("_", " ").split())
+    return clean(crop), clean(condition)
 
 
-def extract_classes(metrics_obj: dict) -> list[str]:
-    for key in ("classes", "class_names", "labels"):
-        val = metrics_obj.get(key)
-        if isinstance(val, list) and val:
-            return [str(x) for x in val]
-    return [f"Class_{i}" for i in range(38)]
+def get_guide(condition: str):
+    return next((v for k, v in GUIDE.items() if k in condition.lower()), None)
 
 
-def extract_accuracy(metrics_obj: dict) -> str:
+def get_accuracy(metrics: dict) -> str:
     for key in ("test_accuracy", "accuracy", "val_accuracy", "best_val_acc"):
-        val = metrics_obj.get(key)
+        val = metrics.get(key)
         if isinstance(val, (int, float)):
-            pct = val * 100 if val <= 1.0 else val
-            return f"{pct:.2f}%"
-    return "98.69%"
+            return f"{val * 100 if val <= 1 else val:.2f}%"
+    return "Not recorded"
 
 
 @st.cache_resource
 def load_artifacts():
-    if not METRICS_PATH.exists():
-        raise FileNotFoundError(f"Missing {METRICS_PATH}")
-    if not MODEL_PATH.exists():
-        raise FileNotFoundError(f"Missing {MODEL_PATH}")
-
     metrics = json.loads(METRICS_PATH.read_text(encoding="utf-8"))
-    classes = extract_classes(metrics)
-    num_classes = len(classes)
+    classes = next((metrics[k] for k in ("classes", "class_names", "labels")
+                    if isinstance(metrics.get(k), list) and metrics[k]), None)
+    if not classes:
+        raise ValueError("metrics.json has no class list (classes, class_names or labels).")
 
-    checkpoint = torch.load(MODEL_PATH, map_location="cpu")
-    if isinstance(checkpoint, dict):
-        state_dict = (
-            checkpoint.get("state_dict")
-            or checkpoint.get("model_state_dict")
-            or checkpoint
-        )
-    else:
-        state_dict = checkpoint
+    ckpt = torch.load(MODEL_PATH, map_location="cpu")
+    state = ckpt.get("state_dict") or ckpt.get("model_state_dict") or ckpt
+    state = {k.removeprefix("module.").removeprefix("model."): v for k, v in state.items()}
 
     model = models.mobilenet_v2(weights=None)
-    in_features = model.classifier[-1].in_features
-    model.classifier[-1] = nn.Linear(in_features, num_classes)
-
-    cleaned = {
-        (k[7:] if k.startswith("module.") else k): v
-        for k, v in state_dict.items()
-    }
-    model.load_state_dict(cleaned, strict=False)
+    model.classifier[-1] = nn.Linear(model.classifier[-1].in_features, len(classes))
+    model.load_state_dict(state)  # strict: never predict with half-loaded weights
     model.eval()
-    return model, classes, metrics
+    return model, [str(c) for c in classes], metrics
 
 
-def predict_image(model, classes: list[str], img: Image.Image, top_k: int = 5):
-    tensor = TF(img.convert("RGB")).unsqueeze(0)
+def predict(model, classes, img, top_k):
     with torch.no_grad():
-        logits = model(tensor)
-        probs = torch.softmax(logits, dim=1).squeeze(0)
-
-    k = min(top_k, len(classes))
-    top_probs, top_indices = torch.topk(probs, k=k)
+        probs = torch.softmax(model(TF(img).unsqueeze(0)), dim=1)[0]
+    values, indices = torch.topk(probs, min(top_k, len(classes)))
     results = []
-    for p, idx in zip(top_probs.tolist(), top_indices.tolist()):
-        raw = classes[idx]
-        crop, condition = parse_label(raw)
-        results.append({
-            "raw": raw,
-            "crop": crop,
-            "condition": condition,
-            "confidence": p,
-        })
+    for p, i in zip(values.tolist(), indices.tolist()):
+        crop, condition = parse_label(classes[i])
+        results.append({"crop": crop, "condition": condition, "confidence": p})
     return results
 
 
-if "history" not in st.session_state:
-    st.session_state.history = []
+def photo_warnings(img) -> list[str]:
+    small = img.copy()
+    small.thumbnail((512, 512))
+    grey = small.convert("L")
+    brightness = ImageStat.Stat(grey).mean[0]
+    sharpness = ImageStat.Stat(grey.filter(ImageFilter.FIND_EDGES)).var[0]
+    notes = []
+    if brightness < 60:
+        notes.append("The photo is dark. Retake it in daylight.")
+    if brightness > 210:
+        notes.append("The photo is overexposed. Avoid direct glare.")
+    if sharpness < 100:
+        notes.append("The photo may be blurry. Hold steady and focus on the leaf.")
+    return notes
 
-# Header
+
+def safe_cell(value: str) -> str:
+    return "'" + value if value.startswith(("=", "+", "-", "@")) else value
+
+
+st.session_state.setdefault("history", {})
+
 st.markdown(
-    """
-    <div class="hero-card">
-        <p class="hero-title">🌿 CropLens Leaf Diagnostics</p>
-        <p class="hero-sub">MobileNetV2 plant leaf disease classifier · 38 PlantVillage classes · Image-only inference</p>
-    </div>
-    """,
+    '<div class="masthead"><h1>🌿 CropLens</h1>'
+    "<p>Photograph a leaf, get a likely diagnosis and your next steps.</p></div>",
     unsafe_allow_html=True,
 )
 
 try:
     model, classes, metrics = load_artifacts()
 except Exception as exc:
-    st.error(f"Failed to load model artifacts: {exc}")
+    st.error(f"The model could not be loaded. Check the files in artifacts/. Details: {exc}")
     st.stop()
 
-# Sidebar
 with st.sidebar:
-    st.header("Model Overview")
+    st.header("About the model")
     st.metric("Classes", len(classes))
-    st.metric("Reported Accuracy", extract_accuracy(metrics))
-    st.caption("Architecture: MobileNetV2 (CPU inference)")
-    top_k = st.slider("Top predictions shown", min_value=3, max_value=8, value=5)
+    st.metric("Reported test accuracy", get_accuracy(metrics))
+    st.caption("MobileNetV2, trained on PlantVillage. Accuracy on real field photos is usually lower.")
+    top_k = st.slider("Possibilities to show", 3, 8, 5)
 
-    with st.expander("Saved Training Metrics"):
-        st.json(metrics)
+tab_diagnose, tab_library, tab_history = st.tabs(["Diagnose", "Crop library", "History"])
 
-    if st.session_state.history and st.button("Clear Session History", use_container_width=True):
-        st.session_state.history = []
-        st.rerun()
+with tab_diagnose:
+    source = st.radio("Photo source", ["Upload", "Camera"], horizontal=True)
+    if source == "Upload":
+        file = st.file_uploader("Leaf photo", type=["jpg", "jpeg", "png"])
+    else:
+        file = st.camera_input("Take a leaf photo")
 
-# Main upload + diagnostics
-uploaded = st.file_uploader(
-    "Upload a leaf photo (.jpg, .jpeg, .png)",
-    type=["jpg", "jpeg", "png"],
-    help="Text prompts are not supported; upload a clear leaf image.",
-)
+    image = None
+    if file:
+        try:
+            image = ImageOps.exif_transpose(Image.open(file)).convert("RGB")
+        except OSError:
+            st.error("This file could not be read. Upload a valid JPG or PNG.")
+    else:
+        st.info("Use one leaf, fill the frame, shoot in daylight against a plain background.")
 
-if uploaded is None:
-    st.info("Upload a leaf image above to run side-by-side diagnostics, confidence bars, and export a JSON report.")
-else:
-    image = Image.open(uploaded)
-    results = predict_image(model, classes, image, top_k=top_k)
-    best = results[0]
-    is_healthy = "healthy" in best["condition"].lower()
+    if image:
+        results = predict(model, classes, image, top_k)
+        best = results[0]
+        healthy = "healthy" in best["condition"].lower()
+        unsure = best["confidence"] < LOW_CONFIDENCE
+        left, right = st.columns([1, 1.2], gap="large")
 
-    col_img, col_res = st.columns([1, 1.25], gap="large")
+        with left:
+            st.image(image, width="stretch")
+            for note in photo_warnings(image):
+                st.warning(note)
 
-    with col_img:
-        st.image(image, caption=f"Uploaded: {uploaded.name}", use_container_width=True)
+        with right:
+            if unsure:
+                css, title = "unsure", "Not sure. Please retake the photo"
+            elif healthy:
+                css, title = "ok", f"{best['crop']}: looks healthy"
+            else:
+                css, title = "sick", f"{best['crop']}: {best['condition']}"
+            st.markdown(
+                f'<div class="verdict {css}"><h2>{escape(title)}</h2>'
+                f"Model confidence: <b>{best['confidence']:.1%}</b></div>",
+                unsafe_allow_html=True,
+            )
 
-    with col_res:
-        pill_cls = "" if is_healthy else "alert"
-        card_cls = "" if is_healthy else "alert"
-        status_text = "Healthy Leaf" if is_healthy else "Potential Disease Detected"
+            guide = get_guide(best["condition"])
+            if guide and not unsure:
+                cause, signs, action = guide
+                st.markdown(f"**Cause:** {cause}\n\n**Check for:** {signs}\n\n**Next step:** {action}")
+                st.caption("Confirm with an agricultural extension officer before spraying or destroying a crop.")
+            elif healthy and not unsure:
+                st.markdown("No action needed. Keep checking your plants regularly.")
 
-        st.markdown(
-            f"""
-            <div class="result-card {card_cls}">
-                <span class="pill {pill_cls}">{status_text}</span>
-                <div class="crop-name">{best["crop"]}</div>
-                <div class="cond-name">{best["condition"]}</div>
-                <div>Confidence: <strong>{best["confidence"] * 100:.2f}%</strong></div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            st.subheader("Possibilities")
+            for r in results:
+                st.progress(r["confidence"], text=f"{r['crop']}, {r['condition']} ({r['confidence']:.1%})")
 
-        st.subheader("Top Predictions")
-        for item in results:
-            label = f"{item['crop']} — {item['condition']}"
-            pct = item["confidence"] * 100
-            st.write(f"**{label}** · `{pct:.2f}%`")
-            st.progress(min(max(item["confidence"], 0.0), 1.0))
+            report = {
+                "time_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "file": file.name,
+                "low_confidence": unsure,
+                "predictions": results,
+            }
+            st.download_button("Download report", json.dumps(report, indent=2),
+                               f"{Path(file.name).stem}_report.json", "application/json")
 
-        report = {
-            "timestamp": datetime.utcnow().isoformat() + "Z",
-            "filename": uploaded.name,
-            "top_prediction": best,
-            "top_k": results,
-        }
-        st.download_button(
-            "Download Diagnostic Report (JSON)",
-            data=json.dumps(report, indent=2),
-            file_name=f"{Path(uploaded.name).stem}_diagnosis.json",
-            mime="application/json",
-            use_container_width=True,
-        )
-
-    # Deduplicate consecutive identical uploads in session history
-    entry_key = (uploaded.name, best["raw"], round(best["confidence"], 4))
-    if not st.session_state.history or st.session_state.history[-1]["_key"] != entry_key:
-        st.session_state.history.insert(0, {
-            "_key": entry_key,
-            "Time": datetime.now().strftime("%H:%M:%S"),
-            "File": uploaded.name,
+        st.session_state.history[file.file_id] = {
+            "File": safe_cell(file.name),
             "Crop": best["crop"],
-            "Condition": best["condition"],
-            "Confidence": f"{best['confidence'] * 100:.2f}%",
-        })
+            "Result": "Uncertain" if unsure else best["condition"],
+            "Confidence": f"{best['confidence']:.1%}",
+        }
 
-if st.session_state.history:
-    st.divider()
-    st.subheader("Session Log")
-    rows = [{k: v for k, v in row.items() if k != "_key"} for row in st.session_state.history]
-    st.dataframe(rows, use_container_width=True, hide_index=True)
+with tab_library:
+    st.write("The model only recognises these crops and conditions. Other plants will get a wrong answer.")
+    library = {}
+    for raw in classes:
+        crop, condition = parse_label(raw)
+        library.setdefault(crop, []).append(condition)
+    crop = st.selectbox("Crop", sorted(library))
+    for condition in library[crop]:
+        with st.expander(condition):
+            guide = get_guide(condition)
+            if guide:
+                st.markdown(f"**Cause:** {guide[0]}\n\n**Signs:** {guide[1]}\n\n**Management:** {guide[2]}")
+            else:
+                st.write("Healthy leaf." if "healthy" in condition.lower() else "No guidance available yet.")
+
+with tab_history:
+    rows = list(st.session_state.history.values())[::-1]
+    if not rows:
+        st.info("Diagnose a leaf and it will appear here.")
+    else:
+        st.dataframe(rows, width="stretch", hide_index=True)
+        buffer = io.StringIO()
+        writer = csv.DictWriter(buffer, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+        st.download_button("Download history (CSV)", buffer.getvalue(), "croplens_history.csv", "text/csv")
+        if st.button("Clear history"):
+            st.session_state.history = {}
+            st.rerun()
